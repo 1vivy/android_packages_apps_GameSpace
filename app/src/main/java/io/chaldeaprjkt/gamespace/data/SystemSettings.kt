@@ -122,7 +122,7 @@ class SystemSettings @Inject constructor(
             )
                 ?.split(";")
                 ?.toList()?.filter { it.isNotEmpty() }
-                ?.map { UserGame.fromSettings(it) } ?: emptyList()
+                ?.mapNotNull { UserGame.fromSettings(it) } ?: emptyList()
         set(games) {
             Settings.System.putStringForUser(
                 resolver,

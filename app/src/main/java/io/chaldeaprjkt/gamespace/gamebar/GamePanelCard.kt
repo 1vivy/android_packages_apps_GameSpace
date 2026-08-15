@@ -70,14 +70,15 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.*
 import io.chaldeaprjkt.gamespace.R
-import io.chaldeaprjkt.gamespace.data.SystemSettings
 import io.chaldeaprjkt.gamespace.gamebar.brightness.*
 import io.chaldeaprjkt.gamespace.gamebar.fps.*
 import io.chaldeaprjkt.gamespace.gamebar.tiles.*
+import io.chaldeaprjkt.gamespace.performance.PerformancePolicyClient
 import io.chaldeaprjkt.gamespace.settings.SettingsActivity
-import io.chaldeaprjkt.gamespace.utils.GameModeUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import lineageos.performance.PerformanceProfile
+import lineageos.performance.PerformanceState
 import kotlin.math.*
 import java.text.SimpleDateFormat
 import java.time.LocalTime
@@ -94,18 +95,15 @@ fun GamePanelCard(
     interactor: BrightnessInteractor,
     fpsInteractor: FpsInteractor,
     apps: List<AppInfo>,
-    gameModeUtils: GameModeUtils,
-    systemSettings: SystemSettings,
+    performancePolicy: PerformancePolicyClient,
     tileRepository: TileRepository,
     maxHeight: Dp = Dp.Unspecified,
 ) {
 
     val panelWidth = 300.dp
 
-    val initialMode = remember {
-        fromSystemGameMode(gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD)
-    }
-    var selectedMode by remember { mutableStateOf(initialMode) }
+    val performanceSnapshot by rememberPerformanceSnapshot(performancePolicy)
+    val selectedMode = fromPerformanceProfile(performanceSnapshot.effectiveProfile)
     var headerExpanded by remember { mutableStateOf(false) }
 
     val time = rememberCurrentTime()
@@ -127,10 +125,10 @@ fun GamePanelCard(
             apps = apps,
             headerExpanded = headerExpanded,
             onToggleExpand = { headerExpanded = !headerExpanded },
+            performanceSnapshot = performanceSnapshot,
             selectedMode = selectedMode,
             onModeChange = { mode ->
-                selectedMode = mode
-                gameModeUtils.setActiveGameMode(systemSettings, mode.toSystemGameMode())
+                performancePolicy.updateProfile(mode.toPerformanceProfile())
             },
             interactor = interactor,
             fpsInteractor = fpsInteractor,
@@ -146,6 +144,7 @@ fun GamePanelContent(
     apps: List<AppInfo>,
     headerExpanded: Boolean,
     onToggleExpand: () -> Unit,
+    performanceSnapshot: PerformancePolicyClient.Snapshot,
     selectedMode: GameMode,
     onModeChange: (GameMode) -> Unit,
     interactor: BrightnessInteractor,
@@ -175,6 +174,7 @@ fun GamePanelContent(
                 modifier = Modifier.fillMaxWidth(),
                 headerExpanded = headerExpanded,
                 time = time,
+                performanceSnapshot = performanceSnapshot,
                 currentMode = selectedMode,
                 onModeChange = onModeChange,
                 fpsInteractor = fpsInteractor,
@@ -190,7 +190,6 @@ fun GamePanelContent(
             PanelContent(
                 interactor = interactor,
                 tileRepository = tileRepository,
-                currentMode = selectedMode,
                 onEditClick = { isEditing = true },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -207,7 +206,6 @@ fun GamePanelContent(
 fun PanelContent(
     interactor: BrightnessInteractor,
     tileRepository: TileRepository,
-    currentMode: GameMode,
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -299,6 +297,7 @@ fun HeaderInfoBar(
     modifier: Modifier = Modifier,
     headerExpanded: Boolean = true,
     time: String,
+    performanceSnapshot: PerformancePolicyClient.Snapshot,
     currentMode: GameMode,
     onModeChange: (GameMode) -> Unit,
     fpsInteractor: FpsInteractor,
@@ -346,7 +345,8 @@ fun HeaderInfoBar(
             InfoRow(
                 batteryInfo = batteryInfo,
                 currentMode = currentMode,
-                modeColor = modeColor
+                modeColor = modeColor,
+                showPerformance = performanceSnapshot.isVisible,
             )
         }
 
@@ -373,11 +373,16 @@ fun HeaderInfoBar(
                         interactor = fpsInteractor
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                GameModeSelector(
-                    selectedMode = currentMode,
-                    onModeSelected = onModeChange
-                )
+                if (performanceSnapshot.isVisible) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PerformanceStateSummary(performanceSnapshot)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    GameModeSelector(
+                        selectedMode = currentMode,
+                        supportedProfiles = performanceSnapshot.supportedProfiles,
+                        onModeSelected = onModeChange,
+                    )
+                }
             }
         }
     }
@@ -432,9 +437,11 @@ private fun TopRowHeader(
 
 @Composable
 private fun InfoRow(
-    batteryInfo: BatteryInfo, 
+    batteryInfo: BatteryInfo,
     modeColor: Color,
-    currentMode: GameMode) {
+    currentMode: GameMode,
+    showPerformance: Boolean,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -446,12 +453,14 @@ private fun InfoRow(
             icon = painterResource(R.drawable.materialsymbols_ic_device_thermostat_rounded_filled),
             value = "$temp"
         )
-        Spacer(modifier = Modifier.weight(1f))
-        Text(
-            text = currentMode.displayName,
-            style = MaterialTheme.typography.bodyLarge,
-            color = modeColor
-        )
+        if (showPerformance) {
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = currentMode.displayName,
+                style = MaterialTheme.typography.bodyLarge,
+                color = modeColor
+            )
+        }
     }
 }
 
@@ -1106,11 +1115,53 @@ fun FpsGraph(
 }
 
 @Composable
+private fun rememberPerformanceSnapshot(
+    client: PerformancePolicyClient,
+): State<PerformancePolicyClient.Snapshot> {
+    val snapshot = remember(client) { mutableStateOf(client.snapshot) }
+    DisposableEffect(client) {
+        val listener = PerformancePolicyClient.Listener { snapshot.value = it }
+        client.addListener(listener)
+        onDispose { client.removeListener(listener) }
+    }
+    return snapshot
+}
+
+@Composable
+private fun PerformanceStateSummary(snapshot: PerformancePolicyClient.Snapshot) {
+    val requested = performanceProfileLabel(snapshot.requestedProfile)
+    val effective = performanceProfileLabel(snapshot.effectiveProfile)
+    val reason = when (snapshot.reason) {
+        PerformanceState.REASON_APPLIED -> stringResource(R.string.performance_reason_applied)
+        PerformanceState.REASON_RESTORED -> stringResource(R.string.performance_reason_restored)
+        PerformanceState.REASON_BACKEND_UNAVAILABLE ->
+            stringResource(R.string.performance_reason_backend_unavailable)
+        PerformanceState.REASON_UNSUPPORTED ->
+            stringResource(R.string.performance_reason_unsupported)
+        else -> stringResource(R.string.performance_reason_unavailable)
+    }
+    Text(
+        text = stringResource(R.string.performance_state_summary, requested, effective, reason),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun performanceProfileLabel(profile: Int): String = when (profile) {
+    PerformanceProfile.STANDARD -> stringResource(R.string.game_mode_balanced)
+    PerformanceProfile.PERFORMANCE -> stringResource(R.string.game_mode_performance)
+    PerformanceProfile.BATTERY -> stringResource(R.string.game_mode_battery)
+    else -> stringResource(R.string.game_mode_unsupported)
+}
+
+@Composable
 fun GameModeSelector(
     selectedMode: GameMode,
-    onModeSelected: (GameMode) -> Unit
+    supportedProfiles: IntArray,
+    onModeSelected: (GameMode) -> Unit,
 ) {
-    val modes = GameMode.values()
+    val modes = supportedProfiles.mapNotNull(::fromKnownPerformanceProfile)
     val haptic = LocalHapticFeedback.current
 
     Row(
@@ -1346,16 +1397,20 @@ enum class GameMode(val displayName: String, val icon: ImageVector) {
     Performance("Performance", Icons.Filled.ElectricBolt)
 }
 
-fun GameMode.toSystemGameMode(): Int = when (this) {
-    GameMode.Balanced -> GameManager.GAME_MODE_STANDARD
-    GameMode.PowerSave -> GameManager.GAME_MODE_BATTERY
-    GameMode.Performance -> GameManager.GAME_MODE_PERFORMANCE
+fun GameMode.toPerformanceProfile(): Int = when (this) {
+    GameMode.Balanced -> PerformanceProfile.STANDARD
+    GameMode.PowerSave -> PerformanceProfile.BATTERY
+    GameMode.Performance -> PerformanceProfile.PERFORMANCE
 }
 
-fun fromSystemGameMode(value: Int): GameMode = when (value) {
-    GameManager.GAME_MODE_PERFORMANCE -> GameMode.Performance
-    GameManager.GAME_MODE_BATTERY -> GameMode.PowerSave
-    else -> GameMode.Balanced
+fun fromPerformanceProfile(value: Int): GameMode =
+    fromKnownPerformanceProfile(value) ?: GameMode.Balanced
+
+private fun fromKnownPerformanceProfile(value: Int): GameMode? = when (value) {
+    PerformanceProfile.STANDARD -> GameMode.Balanced
+    PerformanceProfile.PERFORMANCE -> GameMode.Performance
+    PerformanceProfile.BATTERY -> GameMode.PowerSave
+    else -> null
 }
 
 data class AppInfo(

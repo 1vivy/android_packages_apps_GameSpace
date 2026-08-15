@@ -15,16 +15,27 @@
  */
 package io.chaldeaprjkt.gamespace.data
 
-import android.app.GameManager
+import io.chaldeaprjkt.gamespace.performance.PerformancePolicyClient
+import io.chaldeaprjkt.gamespace.performance.PerformanceProfilePersistence
+import lineageos.performance.PerformanceProfile
 
 
-data class UserGame(val packageName: String, val mode: Int = GameManager.GAME_MODE_STANDARD) {
-    override fun toString(): String = "$packageName=$mode"
+data class UserGame(val packageName: String, val mode: Int = PerformanceProfile.STANDARD) {
+    init {
+        require(PerformancePolicyClient.isKnownProfile(mode)) {
+            "Unknown performance profile $mode"
+        }
+    }
+
+    override fun toString(): String =
+        "$packageName=${PerformanceProfilePersistence.encode(mode)}"
 
     companion object {
-        fun fromSettings(data: String) =
-            data.split("=").takeIf { it.size == 2 }
-                ?.run { UserGame(first(), last().toInt()) }
-                ?: UserGame(data)
+        fun fromSettings(data: String): UserGame? {
+            val fields = data.split("=", limit = 2)
+            if (fields.size != 2 || fields.first().isEmpty()) return null
+            return PerformanceProfilePersistence.decode(fields.last())
+                ?.let { UserGame(fields.first(), it) }
+        }
     }
 }

@@ -15,7 +15,6 @@
  */
 package io.chaldeaprjkt.gamespace.utils
 
-import android.app.GameManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -30,19 +29,9 @@ import io.chaldeaprjkt.gamespace.data.GameConfig.Companion.asConfig
 import io.chaldeaprjkt.gamespace.data.SystemSettings
 import io.chaldeaprjkt.gamespace.data.UserGame
 import javax.inject.Inject
+import lineageos.performance.PerformanceProfile
 
 class GameModeUtils @Inject constructor(private val context: Context) {
-
-    private var manager: GameManager? = null
-    var activeGame: UserGame? = null
-
-    fun bind(manager: GameManager) {
-        this.manager = manager
-    }
-
-    fun unbind() {
-        manager = null
-    }
 
     fun setIntervention(packageName: String, modeData: List<GameConfig>? = null) {
         // Separate key and value by ;; to identify them from
@@ -54,12 +43,6 @@ class GameModeUtils @Inject constructor(private val context: Context) {
                 "game_overlay",
                 configValue
         )
-    }
-
-    fun setActiveGameMode(systemSettings: SystemSettings, mode: Int) {
-        val packageName = activeGame?.packageName ?: return
-        manager?.setGameMode(packageName, mode)
-        activeGame = setGameModeFor(packageName, systemSettings, mode)
     }
 
     fun setGameModeFor(packageName: String, systemSettings: SystemSettings, mode: Int): UserGame {
@@ -147,7 +130,7 @@ class GameModeUtils @Inject constructor(private val context: Context) {
         )
 
     companion object {
-        const val defaultPreferredMode = GameManager.GAME_MODE_STANDARD
+        const val defaultPreferredMode = PerformanceProfile.STANDARD
         const val ACTION_ANGLE_FOR_ANDROID = "android.app.action.ANGLE_FOR_ANDROID"
         private const val DRIVER_SELECTION_PACKAGES = "angle_gl_driver_selection_pkgs"
         private const val DRIVER_SELECTION_VALUES = "angle_gl_driver_selection_values"
@@ -156,7 +139,11 @@ class GameModeUtils @Inject constructor(private val context: Context) {
         const val DRIVER_CHOICE_NATIVE = "native"
         private const val VULKAN_1_0 = 0x00400000
 
-        fun Context.describeGameMode(mode: Int) =
-            resources.getStringArray(R.array.game_mode_names)[mode] ?: resources.getString(R.string.game_mode_unsupported)
+        fun Context.describeGameMode(mode: Int) = when (mode) {
+            PerformanceProfile.STANDARD -> getString(R.string.game_mode_balanced)
+            PerformanceProfile.PERFORMANCE -> getString(R.string.game_mode_performance)
+            PerformanceProfile.BATTERY -> getString(R.string.game_mode_battery)
+            else -> getString(R.string.game_mode_unsupported)
+        }
     }
 }

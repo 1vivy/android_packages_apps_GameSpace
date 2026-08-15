@@ -62,6 +62,7 @@ import io.chaldeaprjkt.gamespace.gamebar.brightness.*
 import io.chaldeaprjkt.gamespace.gamebar.fps.*
 import io.chaldeaprjkt.gamespace.gamebar.mapper.MapperController
 import io.chaldeaprjkt.gamespace.gamebar.tiles.*
+import io.chaldeaprjkt.gamespace.performance.PerformancePolicyClient
 import io.chaldeaprjkt.gamespace.utils.*
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -76,6 +77,7 @@ class GameSidebar(
     private val brightnessInteractor: BrightnessInteractor,
     private val fpsInteractor: FpsInteractor,
     private val gameModeUtils: GameModeUtils,
+    private val performancePolicy: PerformancePolicyClient,
     private val settings: SystemSettings,
     private val tileRepository: TileRepository,
     private val platform: AxPlatformClient,
@@ -447,8 +449,7 @@ class GameSidebar(
                     interactor = brightnessInteractor,
                     fpsInteractor = fpsInteractor,
                     apps = apps,
-                    gameModeUtils = gameModeUtils,
-                    systemSettings = settings,
+                    performancePolicy = performancePolicy,
                     tileRepository = tileRepository,
                     maxHeight = panelMaxHeight,
                 )

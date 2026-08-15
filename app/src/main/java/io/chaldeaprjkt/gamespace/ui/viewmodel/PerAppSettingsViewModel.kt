@@ -24,14 +24,18 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.chaldeaprjkt.gamespace.R
 import io.chaldeaprjkt.gamespace.data.*
+import io.chaldeaprjkt.gamespace.performance.PerformancePolicyClient
 import io.chaldeaprjkt.gamespace.utils.GameModeUtils
+import lineageos.performance.PerformanceProfile
+import lineageos.performance.PerformanceState
 import javax.inject.Inject
 
 @HiltViewModel
 class PerAppSettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val systemSettings: SystemSettings,
-    private val gameModeUtils: GameModeUtils
+    private val gameModeUtils: GameModeUtils,
+    private val performancePolicy: PerformancePolicyClient,
 ) : ViewModel() {
 
     var packageName by mutableStateOf("")
@@ -52,11 +56,34 @@ class PerAppSettingsViewModel @Inject constructor(
     var angleFeatureAvailable by mutableStateOf(false)
         private set
 
-    val gameModeOptions = listOf(
-        1 to "Standard",
-        2 to "Performance",
-        3 to "Battery"
-    )
+    private var performanceSnapshot by mutableStateOf(performancePolicy.snapshot)
+    private val performanceStateListeners = mutableSetOf<() -> Unit>()
+    private val performanceListener = PerformancePolicyClient.Listener {
+        performanceSnapshot = it
+        performanceStateListeners.toList().forEach { listener -> listener() }
+    }
+
+    val performanceControlVisible: Boolean
+        get() = performanceSnapshot.isVisible
+
+    val gameModeOptions: List<Pair<Int, String>>
+        get() = performanceSnapshot.supportedProfiles.mapNotNull { profile ->
+            profileLabel(profile)?.let { profile to it }
+        }
+
+    val performanceStateSummary: String
+        get() = context.getString(
+            R.string.performance_state_summary,
+            profileLabel(performanceSnapshot.requestedProfile)
+                ?: context.getString(R.string.game_mode_unsupported),
+            profileLabel(performanceSnapshot.effectiveProfile)
+                ?: context.getString(R.string.game_mode_unsupported),
+            reasonLabel(performanceSnapshot.reason),
+        )
+
+    init {
+        performancePolicy.addListener(performanceListener)
+    }
 
     fun loadGame(pkg: String) {
         if (pkg.isEmpty()) return
@@ -81,7 +108,17 @@ class PerAppSettingsViewModel @Inject constructor(
         angleDriverChoice = gameModeUtils.getAngleDriverChoice(pkg)
     }
 
+    fun addPerformanceStateListener(listener: () -> Unit) {
+        performanceStateListeners.add(listener)
+        listener()
+    }
+
+    fun removePerformanceStateListener(listener: () -> Unit) {
+        performanceStateListeners.remove(listener)
+    }
+
     fun updatePreferredMode(mode: Int) {
+        if (gameModeOptions.none { it.first == mode }) return
         preferredMode = mode
         gameModeUtils.setGameModeFor(packageName, systemSettings, mode)
     }
@@ -95,6 +132,28 @@ class PerAppSettingsViewModel @Inject constructor(
     fun updateAngleDriverChoice(choice: String) {
         angleDriverChoice = choice
         gameModeUtils.setAngleDriverChoice(packageName, choice)
+    }
+
+    override fun onCleared() {
+        performancePolicy.removeListener(performanceListener)
+        super.onCleared()
+    }
+
+    private fun profileLabel(profile: Int): String? = when (profile) {
+        PerformanceProfile.STANDARD -> context.getString(R.string.game_mode_balanced)
+        PerformanceProfile.PERFORMANCE -> context.getString(R.string.game_mode_performance)
+        PerformanceProfile.BATTERY -> context.getString(R.string.game_mode_battery)
+        else -> null
+    }
+
+    private fun reasonLabel(reason: Int): String = when (reason) {
+        PerformanceState.REASON_APPLIED -> context.getString(R.string.performance_reason_applied)
+        PerformanceState.REASON_RESTORED -> context.getString(R.string.performance_reason_restored)
+        PerformanceState.REASON_BACKEND_UNAVAILABLE ->
+            context.getString(R.string.performance_reason_backend_unavailable)
+        PerformanceState.REASON_UNSUPPORTED ->
+            context.getString(R.string.performance_reason_unsupported)
+        else -> context.getString(R.string.performance_reason_unavailable)
     }
 
     fun unregisterGame() {

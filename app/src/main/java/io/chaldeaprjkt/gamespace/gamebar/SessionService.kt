@@ -18,7 +18,6 @@
 package io.chaldeaprjkt.gamespace.gamebar
 
 import android.annotation.SuppressLint
-import android.app.GameManager
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -40,6 +39,7 @@ import io.chaldeaprjkt.gamespace.gamebar.brightness.BrightnessInteractor
 import io.chaldeaprjkt.gamespace.gamebar.fps.FpsInteractor
 import io.chaldeaprjkt.gamespace.gamebar.mapper.MapperController
 import io.chaldeaprjkt.gamespace.gamebar.tiles.TileRepository
+import io.chaldeaprjkt.gamespace.performance.PerformancePolicyClient
 import io.chaldeaprjkt.gamespace.utils.GameModeUtils
 import io.chaldeaprjkt.gamespace.utils.ScreenUtils
 import io.chaldeaprjkt.gamespace.utils.isServiceRunning
@@ -52,6 +52,7 @@ class SessionService : Hilt_SessionService() {
     @Inject lateinit var session: GameSession
     @Inject lateinit var screenUtils: ScreenUtils
     @Inject lateinit var gameModeUtils: GameModeUtils
+    @Inject lateinit var performancePolicy: PerformancePolicyClient
     @Inject lateinit var callListener: CallListener
     @Inject lateinit var danmakuService: DanmakuService
     @Inject lateinit var brightnessInteractor: BrightnessInteractor
@@ -60,7 +61,6 @@ class SessionService : Hilt_SessionService() {
     @Inject lateinit var gson: Gson
 
     private var currentPackage: String? = null
-    private lateinit var gameManager: GameManager
     private lateinit var sidebar: GameSidebar
     private lateinit var mapperController: MapperController
     private lateinit var platform: AxPlatformClient
@@ -75,9 +75,6 @@ class SessionService : Hilt_SessionService() {
 
         platform = AxPlatformClient.getInstance()
         platform.init(this)
-
-        gameManager = getSystemService(Context.GAME_SERVICE) as GameManager
-        gameModeUtils.bind(gameManager)
 
         tileRepository.init(platform)
 
@@ -101,6 +98,7 @@ class SessionService : Hilt_SessionService() {
             brightnessInteractor = brightnessInteractor,
             fpsInteractor = fpsInteractor,
             gameModeUtils = gameModeUtils,
+            performancePolicy = performancePolicy,
             settings = settings,
             tileRepository = tileRepository,
             platform = platform,
@@ -165,6 +163,7 @@ class SessionService : Hilt_SessionService() {
         session.unregister()
         callListener.destroy()
         restoreAutoDnd()
+        performancePolicy.closeLease()
 
         currentPackage = null
     }
@@ -192,19 +191,13 @@ class SessionService : Hilt_SessionService() {
         val userGame = settings.userGames.firstOrNull { it.packageName == app }
         val preferred = userGame?.mode ?: GameModeUtils.defaultPreferredMode
         
-        gameModeUtils.activeGame = userGame
-        
-        val availableModes = gameManager.getAvailableGameModes(app)
-        if (availableModes.contains(preferred)) {
-            gameManager.setGameMode(app, preferred)
-        }
+        performancePolicy.startLease(app, preferred)
     }
 
     override fun onDestroy() {
         Log.d(TAG, "SessionService destroyed")
         stopGameSession()
         tileRepository.dispose()
-        gameModeUtils.unbind()
         danmakuService.destroy()
         super.onDestroy()
     }

@@ -84,6 +84,12 @@
     <string name="game_mode_balanced">Balanced</string>
     <string name="game_mode_performance">Performance</string>
     <string name="game_mode_battery">Battery</string>
+    <string name="performance_state_summary">Requested: %1$s · Effective: %2$s · %3$s</string>
+    <string name="performance_reason_unavailable">Unavailable</string>
+    <string name="performance_reason_applied">Applied</string>
+    <string name="performance_reason_restored">Restored</string>
+    <string name="performance_reason_backend_unavailable">Backend unavailable</string>
+    <string name="performance_reason_unsupported">Unsupported</string>
 
     <!-- Game Panel -->
     <string name="save">Save</string>

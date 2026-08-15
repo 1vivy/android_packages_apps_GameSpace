@@ -13,10 +13,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.chaldeaprjkt.gamespace.R
 import io.chaldeaprjkt.gamespace.data.AppSettings
 import io.chaldeaprjkt.gamespace.data.SystemSettings
 import io.chaldeaprjkt.gamespace.data.UserGame
+import io.chaldeaprjkt.gamespace.performance.PerformancePolicyClient
 import io.chaldeaprjkt.gamespace.utils.GameModeUtils
+import lineageos.performance.PerformanceProfile
 import javax.inject.Inject
 
 data class RegisteredGame(
@@ -31,7 +34,8 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val appSettings: AppSettings,
     private val systemSettings: SystemSettings,
-    private val gameModeUtils: GameModeUtils
+    private val gameModeUtils: GameModeUtils,
+    private val performancePolicy: PerformancePolicyClient,
 ) : ViewModel() {
 
     var callOverlayEnabled by mutableStateOf(appSettings.callOverlayEnabled)
@@ -179,11 +183,27 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun updateGameMode(packageName: String, mode: Int) {
+        if (gameModeOptions.none { it.first == mode }) return
         gameModeUtils.setGameModeFor(packageName, systemSettings, mode)
         loadRegisteredGames()
     }
 
-    val gameModeOptions = listOf(1 to "Standard", 2 to "Performance", 3 to "Battery")
+    val gameModeOptions: List<Pair<Int, String>>
+        get() {
+            val snapshot = performancePolicy.snapshot
+            if (!snapshot.isVisible) return emptyList()
+            return snapshot.supportedProfiles.mapNotNull { profile ->
+                when (profile) {
+                    PerformanceProfile.STANDARD ->
+                        profile to context.getString(R.string.game_mode_balanced)
+                    PerformanceProfile.PERFORMANCE ->
+                        profile to context.getString(R.string.game_mode_performance)
+                    PerformanceProfile.BATTERY ->
+                        profile to context.getString(R.string.game_mode_battery)
+                    else -> null
+                }
+            }
+        }
 
     val angleFeatureAvailable: Boolean
         get() = gameModeUtils.findAnglePackage()?.isEnabled == true && gameModeUtils.isVulkanSupported()

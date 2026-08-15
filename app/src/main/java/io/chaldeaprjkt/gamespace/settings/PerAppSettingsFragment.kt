@@ -39,6 +39,7 @@ class PerAppSettingsFragment : Hilt_PerAppSettingsFragment(),
     Preference.OnPreferenceChangeListener {
 
     private val viewModel: PerAppSettingsViewModel by activityViewModels()
+    private val performanceStateListener = { updatePerformancePreference() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,14 +62,8 @@ class PerAppSettingsFragment : Hilt_PerAppSettingsFragment(),
                 ?.text = viewModel.gameLabel
         }
 
-        // Game mode picker — entries supplied dynamically by the ViewModel
-        findPreference<ListPreference>(PREF_PREFERRED_MODE)?.apply {
-            val opts = viewModel.gameModeOptions
-            entries = opts.map { it.second }.toTypedArray()
-            entryValues = opts.map { it.first.toString() }.toTypedArray()
-            value = viewModel.preferredMode.toString()
-            onPreferenceChangeListener = this@PerAppSettingsFragment
-        }
+        // Game mode picker — entries supplied dynamically by the policy owner
+        viewModel.addPerformanceStateListener(performanceStateListener)
 
         findPreference<ListPreference>(PREF_ANGLE_DRIVER)?.apply {
             if (!viewModel.angleFeatureAvailable) {
@@ -98,10 +93,30 @@ class PerAppSettingsFragment : Hilt_PerAppSettingsFragment(),
         }
     }
 
+    override fun onDestroyView() {
+        viewModel.removePerformanceStateListener(performanceStateListener)
+        super.onDestroyView()
+    }
+
+    private fun updatePerformancePreference() {
+        findPreference<ListPreference>(PREF_PREFERRED_MODE)?.apply {
+            isVisible = viewModel.performanceControlVisible
+            if (!isVisible) return@apply
+            val opts = viewModel.gameModeOptions
+            entries = opts.map { it.second }.toTypedArray()
+            entryValues = opts.map { it.first.toString() }.toTypedArray()
+            value = viewModel.preferredMode.toString()
+                .takeIf { selected -> entryValues.contains(selected) }
+            summary = viewModel.performanceStateSummary
+            onPreferenceChangeListener = this@PerAppSettingsFragment
+        }
+    }
+
     override fun onPreferenceChange(preference: Preference, newValue: Any?): Boolean {
         return when (preference.key) {
             PREF_PREFERRED_MODE -> {
-                val newMode = (newValue as String).toIntOrNull() ?: 1
+                val newMode = (newValue as String).toIntOrNull() ?: return false
+                if (viewModel.gameModeOptions.none { it.first == newMode }) return false
                 viewModel.updatePreferredMode(newMode)
                 true
             }

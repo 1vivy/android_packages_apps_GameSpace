@@ -28,6 +28,8 @@ import io.chaldeaprjkt.gamespace.data.SystemSettings
 import io.chaldeaprjkt.gamespace.gamebar.brightness.*
 import io.chaldeaprjkt.gamespace.gamebar.fps.FpsInteractor
 import io.chaldeaprjkt.gamespace.gamebar.tiles.TileRepository
+import io.chaldeaprjkt.gamespace.performance.LineagePerformanceOwner
+import io.chaldeaprjkt.gamespace.performance.PerformancePolicyClient
 import io.chaldeaprjkt.gamespace.utils.GameModeUtils
 import io.chaldeaprjkt.gamespace.utils.ScreenUtils
 import javax.inject.Singleton
@@ -46,6 +48,12 @@ object MainModule {
     @Provides
     @Singleton
     fun provideGameModeUtils(@ApplicationContext context: Context) = GameModeUtils(context)
+
+    @Provides
+    @Singleton
+    fun providePerformancePolicyClient(
+        @ApplicationContext context: Context
+    ): PerformancePolicyClient = LineagePerformanceOwner.createClient(context)
 
     @Provides
     @Singleton
