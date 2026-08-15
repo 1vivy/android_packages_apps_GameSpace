@@ -38,4 +38,4 @@ Functional subjects use `GameSpace: <imperative description>`; Crowdin translati
 
 ## OUR DELTAS
 
-None at seed. Later entries must name topic commit OIDs and must not rewrite upstream truth.
+- `379dc87ebaa988884e3c2f4491bf1c02682d1280` consumes the Lineage semantic performance-policy contract from lineage-sdk `8439d2cc`: GameSpace subscribes before requesting a generation/correlation-bound lease, gates profile controls on readable+writable+restorable access, renders owner requested/effective/reason events, and rejects unknown persisted profiles without becoming a hardware writer.
