@@ -192,17 +192,20 @@ class SettingsViewModel @Inject constructor(
         get() {
             val snapshot = performancePolicy.snapshot
             if (!snapshot.isVisible) return emptyList()
-            return snapshot.supportedProfiles.mapNotNull { profile ->
-                when (profile) {
-                    PerformanceProfile.STANDARD ->
-                        profile to context.getString(R.string.game_mode_balanced)
-                    PerformanceProfile.PERFORMANCE ->
-                        profile to context.getString(R.string.game_mode_performance)
-                    PerformanceProfile.BATTERY ->
-                        profile to context.getString(R.string.game_mode_battery)
-                    else -> null
+            return snapshot.supportedProfiles
+                .asSequence()
+                .mapNotNull { profile ->
+                    when (profile) {
+                        PerformanceProfile.STANDARD ->
+                            profile to context.getString(R.string.game_mode_balanced)
+                        PerformanceProfile.PERFORMANCE ->
+                            profile to context.getString(R.string.game_mode_performance)
+                        PerformanceProfile.BATTERY ->
+                            profile to context.getString(R.string.game_mode_battery)
+                        else -> null
+                    }
                 }
-            }
+                .toList()
         }
 
     val angleFeatureAvailable: Boolean

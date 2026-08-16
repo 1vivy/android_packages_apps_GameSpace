@@ -67,9 +67,10 @@ class PerAppSettingsViewModel @Inject constructor(
         get() = performanceSnapshot.isVisible
 
     val gameModeOptions: List<Pair<Int, String>>
-        get() = performanceSnapshot.supportedProfiles.mapNotNull { profile ->
-            profileLabel(profile)?.let { profile to it }
-        }
+        get() = performanceSnapshot.supportedProfiles
+            .asSequence()
+            .mapNotNull { profile -> profileLabel(profile)?.let { profile to it } }
+            .toList()
 
     val performanceStateSummary: String
         get() = context.getString(

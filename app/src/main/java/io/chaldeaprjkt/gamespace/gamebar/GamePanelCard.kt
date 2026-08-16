@@ -1161,7 +1161,10 @@ fun GameModeSelector(
     supportedProfiles: IntArray,
     onModeSelected: (GameMode) -> Unit,
 ) {
-    val modes = supportedProfiles.mapNotNull(::fromKnownPerformanceProfile)
+    val modes = supportedProfiles
+        .asSequence()
+        .mapNotNull(::fromKnownPerformanceProfile)
+        .toList()
     val haptic = LocalHapticFeedback.current
 
     Row(
